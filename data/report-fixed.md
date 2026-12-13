@@ -389,4 +389,4 @@ python -m fresh_eyes audit --target sample-app-fixed --label fixed --base-url ht
 python -m fresh_eyes verify data/runlog-fixed.jsonl
 ```
 
-The run log has 251 entries. Each entry carries the SHA-256 hash of the one before it, so a change to any entry breaks the chain from that line on. The last hash is `c7a3a3305879f7c8888f2b7375ed185d90917e7d96eb5caf713b0933ab3fbb00`.
+The run log has 252 entries. Each entry carries the SHA-256 hash of the one before it, so a change to any entry breaks the chain from that line on. The last hash is `12254e4d47286c665409b177f0a7e8cba869d0cda24dc4fdd31360e6ac8ad7e9`.

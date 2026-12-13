@@ -2535,8 +2535,8 @@
     ]
   },
   "runlog": {
-    "entries": 262,
-    "head": "42c2cda29185841dd79dd1904c4f1785f2a5d753f2e453c6fea2839708e98c79"
+    "entries": 263,
+    "head": "d6cdd2c154a221f909ebc3fd08e9164700dee8b93cdbab4bc91a8a4b040290bb"
   },
   "reproduce": {
     "server": "python standin/server.py --variant found --port 8787",

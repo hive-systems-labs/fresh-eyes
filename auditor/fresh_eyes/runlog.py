@@ -133,6 +133,12 @@ def verify_lines(lines) -> VerifyResult:
     return VerifyResult(True, count, prev)
 
 
+def report_digest(report: dict) -> str:
+    """SHA-256 of the report without its runlog field, in a fixed form, so it can be recomputed."""
+    body = {k: v for k, v in report.items() if k != "runlog"}
+    return hashlib.sha256(json.dumps(body, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
 def _report_against_log(report_path: str, log_path: str) -> list[str]:
     """The log records every finding as it was written. The report must say the same, and its counts must add up."""
     try:
@@ -143,6 +149,12 @@ def _report_against_log(report_path: str, log_path: str) -> list[str]:
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return [f"cannot compare the report with the log ({exc})"]
     problems = []
+    sealed = [b for b in bodies if b.get("stage") == "write" and b.get("event") == "report"]
+    if not sealed:
+        problems.append("the log has no digest of the report, so edits to the report cannot be ruled out")
+    elif sealed[-1].get("sha256") != report_digest(report):
+        problems.append("the report was changed after the run: its digest differs from the one in the log")
+    problems += _copies_match(report_path, report, log_path)
     written = {b.get("id"): b for b in bodies if b.get("stage") == "write" and b.get("event") == "finding"}
     findings = report.get("findings") if isinstance(report.get("findings"), list) else []
     if len(findings) != len(written):
@@ -175,6 +187,38 @@ def _report_against_log(report_path: str, log_path: str) -> list[str]:
     probes = report.get("probes") or {}
     if probes.get("ran") and (probes.get("contradictions") != bad or bad != logged_bad):
         problems.append(f"probes.contradictions is {probes.get('contradictions')}, the matrix shows {bad} and the log {logged_bad}")
+    return problems
+
+
+def _copies_match(report_path: str, report: dict, log_path: str) -> list[str]:
+    """The .md, .js and .md.js files next to the report are written from it; rebuild them and compare."""
+    from . import writers   # late import: writers imports this module's neighbours
+    folder, label = os.path.dirname(report_path), report.get("label")
+    expected = {f"report-{label}.js": writers.report_js(report)}
+    markdown = writers.report_markdown(report)
+    expected[f"report-{label}.md"] = markdown
+    expected[f"report-{label}.md.js"] = writers.report_md_js(report, markdown)
+    expected[f"report-{label}.json"] = writers.report_json(report)
+
+    class _Lines:
+        def __init__(self, path):
+            with open(path, encoding="utf-8") as handle:
+                self._lines = [line.rstrip("\n") for line in handle if line.strip()]
+
+        def lines(self):
+            return self._lines
+    try:
+        expected[f"runlog-{label}.js"] = writers.runlog_js(label, _Lines(log_path))
+    except OSError:
+        pass
+    problems = []
+    for name, text in expected.items():
+        path = os.path.join(folder, name)
+        if not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8", newline="") as handle:
+            if handle.read() != text:
+                problems.append(f"{name} does not match the report it was written from")
     return problems
 
 

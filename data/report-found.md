@@ -888,4 +888,4 @@ python -m fresh_eyes audit --target sample-app --label found --base-url http://1
 python -m fresh_eyes verify data/runlog-found.jsonl
 ```
 
-The run log has 262 entries. Each entry carries the SHA-256 hash of the one before it, so a change to any entry breaks the chain from that line on. The last hash is `42c2cda29185841dd79dd1904c4f1785f2a5d753f2e453c6fea2839708e98c79`.
+The run log has 263 entries. Each entry carries the SHA-256 hash of the one before it, so a change to any entry breaks the chain from that line on. The last hash is `d6cdd2c154a221f909ebc3fd08e9164700dee8b93cdbab4bc91a8a4b040290bb`.

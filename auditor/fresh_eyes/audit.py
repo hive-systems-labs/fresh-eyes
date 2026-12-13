@@ -11,6 +11,7 @@ from . import SCHEMA_VERSION, TOOL_NAME, __version__, evals as evals_mod, probes
 from .catalogue import CATALOGUE, ESTIMATE_NOTE, RULE_BY_KEY, SEVERITIES, STATUSES, text_for
 from .errors import AuditError
 from .inventory import take_inventory
+from .runlog import report_digest
 from .rules import RULES, Context, run_rules
 from .runlog import RunLog, format_ts
 from .source import excerpt
@@ -140,6 +141,22 @@ def _apply_probes(findings: list[dict], result, access: dict, log) -> None:
                 finding["evidence"].append({"kind": "note", "text": f"{len(items) - MAX_PROBE_EVIDENCE} more probes with the same result are in the run log."})
             log.add("probe", "confirmed", key=finding["key"], rule=finding["rule"], previous_status=was,
                     probes=[c["probe_id"] for c in items])
+
+
+def _ships_prompt(ctx, version: str) -> bool:
+    """True when the app has a prompt file for this version and a source line that selects it."""
+    pattern = re.compile(r"(^|/)prompt[._-]?" + re.escape(version) + r"\.\w+$")
+    if not any(pattern.search(path) for path in ctx.paths):
+        return False
+    quoted = re.compile(r"""["'`]""" + re.escape(version) + r"""["'`]""")
+    return any("prompt" in ctx.files[p].text.lower() and quoted.search(ctx.files[p].text) for p in ctx.sources)
+
+
+def seal(report: dict, log) -> None:
+    """Record a digest of the finished report in the log, then the log's end in the report.
+    verify recomputes the digest, so any later edit to the report shows."""
+    log.add("write", "report", sha256=report_digest(report))
+    report["runlog"] = {"entries": len(log.entries), "head": log.head}
 
 
 def _probe_ids(matrix) -> set:
@@ -344,12 +361,22 @@ def _retest(findings: list[dict], previous: dict, ctx: Context, probe_result, ac
             failing_now.add(item["probe_id"])
     in_statement = set(_planned_ids(access)) if access else set()
     unread = {info.path: info.skip_reason for info in (inventory.files if inventory else []) if info.text is None}
+    unlisted = list(inventory.unlisted) if inventory else []
+
+    def not_read(path):
+        if path in unread:
+            return unread[path]
+        for where, reason in unlisted:
+            if path == where or (where.endswith("/") and (where == "./" or path.startswith(where))):
+                return f"it could not be opened: {reason}"
+        return None
     for old in remaining:
         rule = str(old.get("rule"))
         file = (old.get("location") or {}).get("file")
         probe_ids = [e.get("probe_id") for e in old.get("evidence", []) if isinstance(e, dict) and e.get("kind") == "probe"]
         still_failing = [p for p in probe_ids if p in failing_now]
-        if still_failing or (file and file in unread):
+        reason_unread = not_read(file) if file else None
+        if still_failing or reason_unread:
             # Not resolved: either the probes still show it, or the file could not be read this time.
             carried = {k: v for k, v in old.items() if k not in ("id", "retest")}
             carried["_previous_id"] = old.get("id")
@@ -363,7 +390,7 @@ def _retest(findings: list[dict], previous: dict, ctx: Context, probe_result, ac
                 carried.pop("needs", None)
             else:
                 carried["status"] = "not_verified"
-                carried["how_we_know"] = (f"The file {file} could not be read this time ({unread[file]}), so whether "
+                carried["how_we_know"] = (f"The file {file} could not be read this time ({reason_unread}), so whether "
                                           f"it is fixed is not verified.")
                 carried["needs"] = f"A readable copy of {file}."
             findings.append(carried)
@@ -555,6 +582,14 @@ def run_audit(target: str, label: str, *, base_url: str | None = None, previous:
         if had_regression and len(section["versions"]) < 2:
             raise AuditError("the previous review found a prompt regression; to re-test it, pass --evals and two "
                              "prompt versions with --versions.")
+        if had_regression and not _ships_prompt(ctx, section["versions"][-1]):
+            raise AuditError(f"the previous review found a prompt regression, but this app does not load prompt "
+                             f"{section['versions'][-1]} (no prompt file for it, or no line that selects it). Comparing a "
+                             "version the app does not use says nothing about the app; compare the version it loads.")
+        had_questions = any(isinstance(f, dict) and f.get("rule") == NOT_INSPECTED_RULE for f in previous_report["findings"])
+        if had_questions and checklist is None:
+            raise AuditError("the previous review had open questions from the coverage checklist; a re-test without the "
+                             "checklist would drop them as if they were answered. Pass the same --checklist.")
 
     # 5. Coverage
     if checklist is None:

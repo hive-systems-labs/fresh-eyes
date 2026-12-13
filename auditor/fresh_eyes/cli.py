@@ -10,7 +10,7 @@ import sys
 from urllib.parse import urlsplit
 
 from . import __version__
-from .audit import display_path, run_audit
+from .audit import display_path, run_audit, seal
 from .errors import AuditError
 from .runlog import parse_clock, verify_against_report, verify_file
 from .writers import write_all
@@ -187,6 +187,7 @@ def cmd_audit(args) -> int:
     if args.target_note:
         report["target"]["note"] = args.target_note
     report["reproduce"] = _reproduce(args)
+    seal(report, log)
     written = write_all(report, log, args.out)
     for message in messages:
         print(message)

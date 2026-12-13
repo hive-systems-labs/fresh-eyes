@@ -868,9 +868,12 @@ class SafetyAndReproduce(unittest.TestCase):
             thread.join(timeout=5)
         self.assertEqual(code, 0, err)
         again = load(os.path.join(self.tmp, "data"), "found")
+        # reproduce names the output folder, and the log seals the whole report, so both differ here.
         for key in original:
-            if key != "reproduce":
+            if key not in ("reproduce", "runlog"):
                 self.assertEqual(again[key], original[key], key)
+        code, out, _ = run_cli(["verify", os.path.join(self.tmp, "data", "runlog-found.jsonl")], cwd=helpers.ROOT)
+        self.assertEqual(code, 0, out)
 
 
 class ReviewerCases(unittest.TestCase):
@@ -951,9 +954,10 @@ class ReviewerCases(unittest.TestCase):
         data["probes"]["ran"] = False   # this test is about the evals; skip the probe guard
         prev = self.write("prev.json", data)
         out = os.path.join(self.tmp, "o")
-        argv = audit_argv("sample-app-fixed", "fixed", out, previous=prev, versions="v1,v2")
+        # sample-app still loads prompt v2, so comparing v1 with v2 shows the regression is still there.
+        argv = audit_argv("sample-app", "fixed", out, previous=prev, versions="v1,v2")
         code, _out, err = run_cli(argv, cwd=helpers.ROOT)
-        self.assertEqual(code, 0, err)
+        self.assertIn(code, (0, 1), err)
         report = load(out, "fixed")
         old = [f["id"] for f in data["findings"] if f["rule"] == "assistant-eval-regression"][0]
         self.assertNotIn(old, [r["id"] for r in report["resolved"]])
@@ -987,8 +991,16 @@ class RetestNeedsProof(unittest.TestCase):
         return code, err, (load(out, "fixed") if code in (0, 1) else None)
 
     def copy_app(self, name):
+        """A copy of sample-app that loads prompt v3, so these tests are about the code, not the prompt."""
         dest = os.path.join(self.tmp, name)
         shutil.copytree(os.path.join(helpers.ROOT, "sample-app"), dest)
+        shutil.copy(os.path.join(helpers.ROOT, "sample-app-fixed", "lib", "assistant", "prompt.v3.md"),
+                    os.path.join(dest, "lib", "assistant"))
+        run = os.path.join(dest, "lib", "assistant", "run.ts")
+        with open(run, encoding="utf-8") as handle:
+            text = handle.read()
+        with open(run, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text.replace('PROMPT_VERSION = "v2"', 'PROMPT_VERSION = "v3"'))
         return dest
 
     def test_fixed_code_against_a_server_that_still_has_the_flaw_keeps_the_finding_open(self):
@@ -1054,3 +1066,55 @@ class RetestNeedsProof(unittest.TestCase):
                                              versions="v2,v3"), cwd=helpers.ROOT)
         self.assertEqual(code, 2, err)
         self.assertIn("more than one finding", err)
+
+    def test_a_retest_without_the_checklist_is_refused(self):
+        server, thread = helpers.start_standin("fixed")
+        try:
+            code, err, _ = self.retest("sample-app-fixed", "nocheck", f"http://127.0.0.1:{server.port}", checklist="none")
+        finally:
+            helpers.stop_standin(server, thread)
+        self.assertEqual(code, 2, err)
+        self.assertIn("--checklist", err)
+
+    def test_comparing_a_prompt_the_app_does_not_load_is_refused(self):
+        code, err, _ = self.retest("sample-app", "noprompt")   # sample-app loads v2; the re-test compares v2,v3
+        self.assertEqual(code, 2, err)
+        self.assertIn("does not load prompt v3", err)
+
+
+class VerifySeesEdits(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="fresh-eyes-seal-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        for name in os.listdir(os.path.join(helpers.ROOT, "data")):
+            if name.endswith("-fixed.json") or name.endswith("-fixed.js") or name.endswith("-fixed.md") \
+                    or name.endswith("-fixed.md.js") or name.endswith("-fixed.jsonl"):
+                shutil.copy(os.path.join(helpers.ROOT, "data", name), self.tmp)
+
+    def verify(self):
+        return run_cli(["verify", os.path.join(self.tmp, "runlog-fixed.jsonl")], cwd=helpers.ROOT)
+
+    def test_untouched_files_pass(self):
+        code, out, _ = self.verify()
+        self.assertEqual(code, 0, out)
+
+    def test_an_added_resolved_entry_fails(self):
+        path = os.path.join(self.tmp, "report-fixed.json")
+        with open(path, encoding="utf-8") as handle:
+            report = json.load(handle)
+        report["resolved"].append(dict(report["resolved"][0], id="FE-099"))
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
+        code, out, _ = self.verify()
+        self.assertEqual(code, 1, out)
+        self.assertIn("changed after the run", out)
+
+    def test_an_edited_markdown_report_fails(self):
+        path = os.path.join(self.tmp, "report-fixed.md")
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text.replace("15 resolved", "0 resolved", 1))
+        code, out, _ = self.verify()
+        self.assertEqual(code, 1, out)
+        self.assertIn("report-fixed.md does not match", out)

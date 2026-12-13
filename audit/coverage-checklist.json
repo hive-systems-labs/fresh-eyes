@@ -1,0 +1,85 @@
+{
+  "note": "Questions a review of Hodwick (an invented sample app) must ask and that the repository alone cannot answer. Each item becomes a not_verified finding and an entry in the list of what was not inspected. Nothing here was checked, so nothing here is claimed to be wrong.",
+  "items": [
+    {
+      "id": "C01",
+      "what": "Storage bucket policies",
+      "why": "Bucket access rules are set in the Supabase dashboard. The repository has no storage migration, so it cannot show whether uploaded files such as job photos are private.",
+      "risk": "If a bucket is public, anyone with a link, or anyone who guesses a file name, could open photos and documents that customers uploaded.",
+      "needs": "An export of the storage policies, or read access to the Supabase dashboard.",
+      "severity_if_wrong": "high"
+    },
+    {
+      "id": "C02",
+      "what": "Sign-in settings (email confirmation, password rules, sign-up open or closed)",
+      "why": "These are project settings of the auth service, not code. The repository does not show whether anyone can create an account or how weak a password may be.",
+      "risk": "If sign-up is open and email confirmation is off, a stranger could create an account and reach whatever a signed-in user can reach.",
+      "needs": "A screenshot or export of the auth settings, or read access to the dashboard.",
+      "severity_if_wrong": "high"
+    },
+    {
+      "id": "C03",
+      "what": "Stripe account configuration (webhook endpoints, signing secrets, restricted keys)",
+      "why": "Which URLs receive payment events and which keys exist is set in the Stripe dashboard. The code shows how an event is handled, not where events are sent or which keys are active.",
+      "risk": "If an old webhook endpoint or an unrestricted key is still active, payments could be recorded or refunded outside the paths the code controls.",
+      "needs": "Read-only access to the Stripe dashboard, or a list of webhook endpoints and API keys with their permissions.",
+      "severity_if_wrong": "high"
+    },
+    {
+      "id": "C04",
+      "what": "Production environment variables and who can read them",
+      "why": "The values used in production live in the hosting provider, not in the repository. The review cannot tell whether the keys in production differ from the ones committed, or whether they were rotated.",
+      "risk": "If the keys committed to the repository are also the production keys, anyone who has seen the repository can act as the application against the live database and payment account.",
+      "needs": "The list of variable names set in the host (names only, no values) and the list of people with access.",
+      "severity_if_wrong": "critical"
+    },
+    {
+      "id": "C05",
+      "what": "Backups and point-in-time recovery",
+      "why": "Backup schedule and retention are part of the database plan. Nothing in the repository shows whether a restore has ever been tested.",
+      "risk": "If there is no tested backup, a bad migration or a deleted table could mean losing customer and invoice data for good.",
+      "needs": "The backup settings of the database project and the date of the last test restore.",
+      "severity_if_wrong": "high"
+    },
+    {
+      "id": "C06",
+      "what": "Database state that is not in the migrations (roles, grants, extensions, manual changes)",
+      "why": "The review read the migration files. A live database can differ from them: policies edited by hand in the dashboard, extra roles, extensions, or tables created outside migrations.",
+      "risk": "If the live database differs from the migrations, the access rules we reviewed may not be the ones that are enforced.",
+      "needs": "A schema dump of the production database (structure only, no data) to compare with the migrations.",
+      "severity_if_wrong": "high"
+    },
+    {
+      "id": "C07",
+      "what": "Third-party packages with known vulnerabilities",
+      "why": "The demo runs without network access and the sample app has no lockfile, so the installed versions were not compared with a vulnerability database.",
+      "risk": "If an installed package has a known vulnerability, the app could be attacked through code that nobody on the team wrote.",
+      "needs": "The lockfile of the deployed build and permission to run a dependency audit with network access.",
+      "severity_if_wrong": "medium"
+    },
+    {
+      "id": "C08",
+      "what": "Logs, monitoring and alerting",
+      "why": "Whether errors and unusual access are recorded, for how long, and whether anyone is told, is set in the host and in third-party services. The code only shows what is written to the console.",
+      "risk": "If nothing is logged or nobody is alerted, a leak or a failed payment run could go unnoticed for weeks.",
+      "needs": "Access to the log and monitoring settings, including retention and who receives alerts.",
+      "severity_if_wrong": "medium"
+    },
+    {
+      "id": "C09",
+      "what": "Behaviour of the live assistant model",
+      "why": "The eval run uses scripted outputs. It shows how the grading works, not how the model deployed in production answers.",
+      "risk": "If the live model behaves differently from the scripted outputs, the assistant could tell customers things that are wrong or that belong to another company.",
+      "needs": "Access to a test environment where the eval cases can be run against the live assistant, and the provider and model settings in use.",
+      "severity_if_wrong": "high"
+    },
+    {
+      "id": "C10",
+      "what": "Other clients of the same database (mobile app, scripts, integrations)",
+      "why": "The repository contains the web app only. Any other client that talks to the same database has its own keys and its own code, and was not part of this review.",
+      "risk": "If another client connects with its own keys, it could bypass every rule reviewed here.",
+      "needs": "A list of every system that connects to the database, and the source code of each.",
+      "severity_if_wrong": "high"
+    }
+  ]
+}

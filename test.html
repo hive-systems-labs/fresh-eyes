@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fresh-eyes viewer tests: running</title>
+<style>
+body{font-family:"Segoe UI",system-ui,Arial,sans-serif;color:#1b2b38;margin:24px;font-size:15px;line-height:1.45}
+h1{font-size:22px;color:#172e42;margin:0 0 4px}
+#result{font-size:18px;font-weight:700;margin:12px 0}
+#result.ok{color:#0f6e4a}#result.bad{color:#b23a0a}
+li{padding:1px 0}
+li.fail{color:#b23a0a;font-weight:600}
+li.warn{color:#765000}
+h2{font-size:15px;margin:16px 0 4px;color:#172e42}
+code{font-family:Consolas,monospace;font-size:13px}
+</style>
+</head>
+<body>
+<h1>fresh-eyes viewer tests</h1>
+<p id="which">Loading data.</p>
+<p id="result" role="status">Running.</p>
+<div id="out"></div>
+<script src="verify.js"></script>
+<script src="app.js"></script>
+<script>
+(function () {
+  'use strict';
+  var V = window.FEVerify, A = window.FEApp, out = document.getElementById('out');
+  var total = 0, failed = 0, list = null, jsErrors = [];
+  window.onerror = function (msg) { jsErrors.push(String(msg)); };
+  window.addEventListener('unhandledrejection', function (e) { jsErrors.push('rejection: ' + (e.reason && e.reason.message ? e.reason.message : e.reason)); });
+
+  function group(name) {
+    var h2 = document.createElement('h2'); h2.textContent = name; out.appendChild(h2);
+    list = document.createElement('ul'); out.appendChild(list);
+  }
+  function line(cls, text) { var li = document.createElement('li'); li.className = cls; li.textContent = text; list.appendChild(li); }
+  function ok(cond, name, detail) {
+    total++;
+    if (cond) line('pass', 'ok: ' + name);
+    else { failed++; line('fail', 'FAILED: ' + name + (detail ? ' (' + detail + ')' : '')); }
+  }
+  function eq(a, b, name) { ok(a === b, name, 'got ' + JSON.stringify(a) + ', expected ' + JSON.stringify(b)); }
+  function clone(x) { return JSON.parse(JSON.stringify(x)); }
+  function chain(bodies) {
+    var prev = V.ZERO;
+    return bodies.map(function (b, i) { var hash = V.sha256Hex(prev + '\n' + b), e = { seq: i + 1, prev: prev, body: b, hash: hash }; prev = hash; return e; });
+  }
+
+  var VECTORS = [
+    ['empty string', '', 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'],
+    ['"abc"', 'abc', 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'],
+    ['two blocks (56 characters)', 'abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq', '248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1'],
+    ['four blocks (200 times "a")', new Array(201).join('a'), 'c2a908d98f5df987ade41b5fce213067efbcc21ef2240212a41e54b5e7c28ae5'],
+    ['non-ASCII, with an astral character', 'Señor €uro 日本語 🐝', 'ac46089d065656e4ac455431692f548ebf896ca19c1a8d2ad9e221a03908af8c']
+  ];
+
+  function shaTests() {
+    group('SHA-256 in plain JavaScript');
+    VECTORS.forEach(function (v) { eq(V.sha256Hex(v[1]), v[2], 'known vector: ' + v[0]); });
+    eq(V.utf8('€').length, 3, 'the euro sign is three UTF-8 bytes');
+    eq(V.utf8('🐝').length, 4, 'a surrogate pair is four UTF-8 bytes');
+    eq(Array.prototype.join.call(V.utf8('\ud83d'), ','), '239,191,189', 'a lone surrogate becomes U+FFFD, as TextEncoder does');
+    var lengths = [55, 56, 57, 63, 64, 65, 119, 120, 128], same = true;
+    if (window.TextEncoder) {
+      ['aé€🐝\ud83dz', 'plain', ''].forEach(function (s) {
+        if (Array.prototype.join.call(V.utf8(s), ',') !== Array.prototype.join.call(new TextEncoder().encode(s), ',')) same = false;
+      });
+      ok(same, 'utf8() agrees with TextEncoder');
+    }
+    if (!V.subtleAvailable()) { line('warn', 'note: crypto.subtle is not available here, so the comparison with Web Crypto was skipped.'); return Promise.resolve(); }
+    var inputs = VECTORS.map(function (v) { return v[1]; }).concat(lengths.map(function (n) { return new Array(n + 1).join('x'); }));
+    return Promise.all(inputs.map(function (s) { return V.sha256HexSubtle(s); })).then(function (hashes) {
+      var agree = true;
+      hashes.forEach(function (hx, i) { if (hx !== V.sha256Hex(inputs[i])) agree = false; });
+      ok(agree, 'plain JavaScript and Web Crypto agree on ' + inputs.length + ' inputs, including the padding boundaries');
+    });
+  }
+
+  function chainTests() {
+    group('Hash chain');
+    var bodies = [], i;
+    for (i = 0; i < 300; i++) bodies.push(JSON.stringify({ ts: 't' + i, stage: 'probe', event: 'request', n: i, note: i === 7 ? 'café €' : 'x' }));
+    var good = chain(bodies), head = good[good.length - 1].hash;
+    function run(lines, opts) { return V.verifyChain(lines, opts); }
+    return run(good, { head: head, entries: 300, engine: 'js' }).then(function (r) {
+      ok(r.ok && r.total === 300 && r.engine === 'js', 'a 300 line chain verifies with the plain JavaScript engine');
+      return run(good, { head: head, entries: 300 });
+    }).then(function (r) {
+      ok(r.ok, 'the same chain verifies with the default engine (' + r.engine + ')');
+      var t = clone(good); t[41].body = t[41].body.replace('"n":41', '"n":42');
+      return run(t, { head: head, engine: 'js' });
+    }).then(function (r) {
+      ok(!r.ok && r.failures.length === 1 && r.first.line === 42 && r.first.code === 'hash', 'an edited body fails at exactly that line', JSON.stringify(r.first));
+      var t = clone(good); t[41].body = t[41].body.replace('"n":41', '"n":42'); t[41].hash = V.sha256Hex(t[41].prev + '\n' + t[41].body);
+      return run(t, { head: head, engine: 'js' });
+    }).then(function (r) {
+      ok(!r.ok && r.first.line === 43 && r.first.code === 'prev', 'an edited body with a recomputed hash breaks the link on the next line', JSON.stringify(r.first));
+      var t = clone(good); t.splice(100, 1);
+      return run(t, { head: head, entries: 300, engine: 'js' });
+    }).then(function (r) {
+      ok(!r.ok && r.first.line === 101 && !r.countOk, 'a removed line is found, and the entry count no longer matches', JSON.stringify(r.first));
+      return run(good.slice(0, 299), { head: head, engine: 'js' });
+    }).then(function (r) {
+      ok(!r.ok && r.failures.length === 0 && !r.headOk, 'a truncated log fails on the head hash alone');
+      var t = clone(good), a = t[10]; t[10] = t[11]; t[11] = a;
+      return run(t, { head: head, engine: 'js' });
+    }).then(function (r) {
+      ok(!r.ok && r.first.line === 11, 'two swapped lines are found', JSON.stringify(r.first));
+      var t = clone(good); t[0].prev = new Array(65).join('1');
+      return run(t, { head: head, engine: 'js' });
+    }).then(function (r) {
+      ok(!r.ok && r.first.line === 1, 'the first line must start from 64 zeros');
+      return run([], { head: head });
+    }).then(function (r) {
+      ok(!r.ok, 'an empty log does not verify');
+      var asText = good.map(function (e) { return JSON.stringify(e); });
+      return run(V.normaliseLog(asText), { head: head });
+    }).then(function (r) {
+      ok(r.ok, 'a log given as JSONL strings is accepted');
+      var big = [], k;
+      for (k = 0; k < 1500; k++) big.push(JSON.stringify({ stage: 'probe', event: 'request', k: k, pad: new Array(40).join('p') }));
+      var lines = chain(big), ticks = 0, timer = setInterval(function () { ticks++; }, 0);
+      return V.verifyChain(lines, { head: lines[1499].hash, engine: 'js', chunk: 64 }).then(function (r2) {
+        clearInterval(timer);
+        ok(r2.ok && ticks > 0, '1,500 lines verify in chunks and the page keeps running meanwhile', 'ticks ' + ticks + ', ' + r2.ms + ' ms');
+      });
+    });
+  }
+
+  function filterTests(found) {
+    group('Filters');
+    var fs = found.findings, f = A.filterFindings;
+    eq(f(fs, {}).length, fs.length, 'no filter shows every finding');
+    eq(f(fs, { status: ['likely'] }).length, fs.filter(function (x) { return x.status === 'likely'; }).length, 'status filter');
+    eq(f(fs, { severity: ['critical', 'low'] }).length, fs.filter(function (x) { return x.severity === 'critical' || x.severity === 'low'; }).length, 'two severities add up');
+    ok(f(fs, { severity: ['critical'], status: ['not_verified'] }).every(function (x) { return x.severity === 'critical' && x.status === 'not_verified'; }), 'severity and status combine with "and"');
+    var area = fs[0].area;
+    eq(f(fs, { area: area }).length, fs.filter(function (x) { return x.area === area; }).length, 'area filter');
+    eq(f(fs, { q: fs[2].id }).length, 1, 'search by id finds one finding');
+    eq(f(fs, { q: fs[2].id.toLowerCase() + '   ' }).length, 1, 'search ignores case and extra spaces');
+    eq(f(fs, { q: 'zzzz-not-there' }).length, 0, 'search with no match shows nothing');
+    var word = fs[0].title.split(' ').filter(function (w) { return w.length > 5; })[0];
+    ok(f(fs, { q: word }).some(function (x) { return x.id === fs[0].id; }), 'search finds a word from a title');
+    ok(f(fs, { q: 'not verified' }).length >= fs.filter(function (x) { return x.status === 'not_verified'; }).length, 'search finds findings by status label');
+    var c = A.countBy(fs), sum = 0;
+    Object.keys(c.cells).forEach(function (s) { Object.keys(c.cells[s]).forEach(function (t) { sum += c.cells[s][t]; }); });
+    eq(sum, fs.length, 'the severity by status table accounts for every finding');
+  }
+
+  function textTests() {
+    group('Labels');
+    eq(A.estimateText({ min: 1, max: 2 }), '1 to 2 hours', 'estimate range');
+    eq(A.estimateText({ min: 0.5, max: 1 }), '0.5 to 1 hour', 'estimate up to one hour');
+    eq(A.estimateText({ min: 2, max: 2 }), '2 hours', 'estimate with one value');
+    ok(/No estimate/.test(A.estimateText(null)), 'a missing estimate is said in words');
+    eq(A.roleLabel('anon'), 'Not signed in', 'role label: anon');
+    eq(A.roleLabel('staff_a'), 'Staff, company A', 'role label: staff_a');
+    eq(A.sevLabel({ severity: 'high', status: 'not_verified' }), 'High, if there is a problem', 'severity of an item we could not inspect');
+    eq(A.roleLabel('auditor'), 'auditor', 'an unknown role keeps its name');
+    ok(/not a pass/.test(A.STATUS.not_verified.meaning) && /Not a pass/.test(A.STATUS.not_verified.short), '"not verified" is never worded as a pass');
+  }
+
+  function markdownTests(report, label) {
+    group('Markdown export: ' + label);
+    var md = A.toMarkdown(report);
+    ok(md.indexOf('# Review: ' + report.target.name) === 0, 'starts with the title');
+    ok(md.indexOf(report.probes.note) >= 0 && md.indexOf(report.evals.note) >= 0, 'carries the probes note and the evals note from the data');
+    ok(report.findings.every(function (f) { return md.indexOf('#### ' + f.id + ' ' + f.title) >= 0 && md.indexOf(f.fix) >= 0 && md.indexOf(f.how_we_know) >= 0; }), 'every finding has its title, fix and how we know');
+    ok(report.findings.filter(function (f) { return f.status !== 'confirmed'; }).every(function (f) { return md.indexOf(f.needs) >= 0; }), 'likely and not verified findings say what would confirm them');
+    ok(report.coverage.not_inspected.every(function (c) { return md.indexOf(c.what) >= 0; }), 'lists everything that was not inspected');
+    ok(md.indexOf(report.runlog.head) >= 0, 'carries the run log head');
+    ok(report.resolved.every(function (x) { return md.indexOf(x.title) >= 0; }), 'lists the resolved findings');
+    ok(md.indexOf('We could not inspect this') >= 0 || !report.findings.some(function (f) { return f.status === 'not_verified'; }), 'explains what "not verified" means');
+    var fences = md.split('\n').filter(function (l) { return /^\s*```/.test(l); }).length;
+    ok(fences % 2 === 0, 'code fences are balanced');
+    var probe = { schema: 1, tool: { name: 't', version: '1' }, label: 'found', target: { name: 'x' }, generated_at: '2026-12-12T09:00:00Z', probes: { ran: false, note: 'n' }, summary: {},
+      findings: [{ id: 'FE-001', title: 'a | b', severity: 'high', status: 'likely', why: 'w', fix: 'f', how_we_know: 'h', needs: 'n', evidence: [{ kind: 'code', file: 'a.ts', start: 9, lines: ['x', '```', '<script>alert(1)<\/script>'], highlight: [10] }] }],
+      resolved: [], access_matrix: { roles: ['a|b'], rows: [{ resource: 'r|1', action: 'read', cells: [{ role: 'a|b', expected: 'deny', observed: 'allow', ok: false }] }], scenarios: [] },
+      evals: { versions: [], cases: [], totals: {} }, coverage: { inspected: [], not_inspected: [] }, runlog: { entries: 0, head: '' } };
+    var m2 = A.toMarkdown(probe);
+    ok(m2.indexOf('````') >= 0, 'a code excerpt that contains a fence gets a longer fence');
+    ok(m2.indexOf('| r\\|1 |') >= 0, 'pipes in table cells are escaped');
+    ok(m2.indexOf('> 10 | ```') >= 0 && m2.indexOf('    9 | x') >= 0, 'code lines keep their numbers and the flagged line is marked');
+    ok(m2.indexOf('CONTRADICTION: allowed, expected denied') >= 0, 'a contradiction is written out in words');
+  }
+
+  function linkTests(report, label) {
+    group('Links between sections: ' + label);
+    var bad = 0, linked = 0;
+    report.access_matrix.rows.forEach(function (row) { row.cells.forEach(function (c) { if (c.ok === false && c.observed !== 'not_run') { bad++; if (A.findingForCell(report, c)) linked++; } }); });
+    eq(linked, bad, 'every contradiction cell leads to a finding (' + bad + ' cells)');
+    var sb = report.access_matrix.scenarios.filter(function (s) { return !s.ok; });
+    eq(sb.filter(function (s) { return A.findingForScenario(report, s); }).length, sb.length, 'every failed scenario leads to a finding (' + sb.length + ')');
+    var cov = report.coverage.not_inspected;
+    eq(cov.filter(function (c) { return A.findingForCoverage(report, c); }).length, cov.length, 'every item that was not inspected leads to a finding (' + cov.length + ')');
+    var items = A.honestItems(report).map(function (x) { return x.join(' '); }).join(' ');
+    ok(items.indexOf(report.probes.note) >= 0 && items.indexOf(report.evals.note) >= 0, 'the top of the page quotes probes.note and evals.note');
+    ok(/invented/i.test(items) && /on purpose/.test(items) && /not a client engagement/.test(items), 'the top of the page says invented, planted and not a client engagement');
+  }
+
+  function sanity(label, report, rawLog) {
+    group('Data sanity: ' + label);
+    var lines = V.normaliseLog(rawLog), res = V.checkReport(report, lines);
+    res.errors.forEach(function (e) { line('fail', 'schema: ' + e); });
+    res.warnings.forEach(function (w) { line('warn', 'warning: ' + w); });
+    ok(res.errors.length === 0, 'the ' + label + ' report follows the schema (' + res.errors.length + ' errors, ' + res.warnings.length + ' warnings)');
+    eq(report.label, label, 'the label is "' + label + '"');
+    return V.verifyChain(lines, { head: report.runlog.head, entries: report.runlog.entries, engine: 'js' }).then(function (r) {
+      ok(r.ok, 'the ' + label + ' run log verifies and ends at runlog.head (' + r.total + ' lines)', r.first ? 'line ' + r.first.line + ': ' + r.first.message : 'head ' + r.headOk + ', count ' + r.countOk);
+    });
+  }
+  function crossTests(found, fixed) {
+    group('First review and re-test together');
+    ok(found.findings.every(function (f) { return !f.retest; }) && found.resolved.length === 0, 'the first review has no re-test markers');
+    ok(fixed.findings.every(function (f) { return f.retest && (f.retest.state === 'still_open' || f.retest.state === 'new'); }), 'every finding in the re-test says still open or new');
+    ok(fixed.resolved.length > 0, 'the re-test lists resolved findings');
+    var matched = fixed.resolved.filter(function (x) { return found.findings.some(function (f) { return f.rule === x.rule && f.title === x.title; }); }).length;
+    eq(matched, fixed.resolved.length, 'every resolved finding can be traced to the first review by rule and title');
+    var still = fixed.findings.filter(function (f) { return f.retest && f.retest.state === 'still_open'; }).length;
+    eq(fixed.resolved.length + still, found.findings.length, 'resolved plus still open equals the findings of the first review');
+    var bad = V.checkReport({ schema: 2 }, null);
+    ok(bad.errors.length > 5, 'the schema check rejects an empty report');
+    var broken = clone(found); broken.findings[0].status = 'fine'; delete broken.findings[1].needs; broken.findings[1].status = 'likely';
+    var br = V.checkReport(broken, null).errors.join(' ');
+    ok(/status "fine"/.test(br) && /needs/.test(br), 'the schema check names a wrong status and a missing "needs"');
+  }
+
+  A.loadData(function (info) {
+    var D = window.FRESH_EYES || {}, L = window.FRESH_EYES_LOG || {};
+    document.getElementById('which').textContent = info.fixture
+      ? 'Data under test: the fixture in data/fixture/ (the auditor\'s files were not found in data/, or ?data=fixture was given).'
+      : 'Data under test: the auditor\'s files in data/.';
+    shaTests().then(chainTests).then(function () {
+      group('Data files');
+      ok(info.ok && D.found && D.fixed && Array.isArray(L.found) && Array.isArray(L.fixed), 'both reports and both run logs loaded');
+      if (!D.found || !D.fixed) throw new Error('no data');
+      textTests();
+      filterTests(D.found);
+      group('Markdown download');
+      var M = window.FRESH_EYES_MD || {};
+      if (info.fixture) line('warn', 'note: the fixture has no Markdown from the auditor, so the page builds its own; these checks were skipped.');
+      else ['found', 'fixed'].forEach(function (label) {
+        ok(typeof M[label] === 'string' && M[label].indexOf('# Review: ' + D[label].target.name) === 0, 'the auditor\'s Markdown for ' + label + ' is loaded');
+        ok(typeof M[label] === 'string' && D[label].findings.every(function (f) { return M[label].indexOf('#### ' + f.id + ': ' + f.title) >= 0; }), 'it has every item of ' + label);
+      });
+      markdownTests(D.found, 'found');
+      markdownTests(D.fixed, 'fixed');
+      linkTests(D.found, 'found');
+      linkTests(D.fixed, 'fixed');
+      crossTests(D.found, D.fixed);
+      return sanity('found', D.found, L.found).then(function () { return sanity('fixed', D.fixed, L.fixed); });
+    }).catch(function (err) {
+      group('Test run');
+      ok(false, 'the test run stopped early', err && err.message ? err.message : String(err));
+    }).then(function () {
+      group('Script errors');
+      ok(jsErrors.length === 0, 'no script error was raised', jsErrors.join(' | '));
+      var text = failed + ' failed of ' + total, res = document.getElementById('result');
+      res.textContent = text + (info.fixture ? ' (fixture data)' : ' (auditor data)');
+      res.className = failed ? 'bad' : 'ok';
+      document.title = text;
+    });
+  });
+})();
+</script>
+</body>
+</html>

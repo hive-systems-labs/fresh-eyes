@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>document.documentElement.className += " js";</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fresh-eyes: a sample review of a web app, with evidence for every finding</title>
+<meta name="description" content="A sample review of a web app. Every finding has a severity, evidence, a fix, an estimate and a status that says how we know. The report also lists what was not inspected. Demo with an invented app and planted flaws.">
+<meta property="og:title" content="fresh-eyes: a sample review of a web app">
+<meta property="og:description" content="Every finding has a severity, evidence, a fix, an estimate and a status that says how we know. The report also lists what was not inspected. Demo with an invented app and planted flaws.">
+<meta property="og:type" content="website">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the report</a>
+<header class="top">
+  <div class="top-in">
+    <div class="brand">
+      <svg viewBox="327 111 438 503" aria-hidden="true"><path fill="#fff" d="M338 238 545 118 757 240 757 485 550 606 550 581 735 473 735 253 545 144 361 251Z M335 248 357 261 357 473 541 581 541 606 335 486Z M469 273 508 273 508 344 582 344 582 273 621 273 621 502 697 457 707 463 582 537 582 381 508 381 508 453 469 453Z"/><path fill="#5fb4ee" d="M550 170 714 264 714 455 703 449 703 270 550 183Z"/></svg>
+      <div>
+        <h1>fresh-eyes</h1>
+        <p class="tagline">A sample review of a web app, with evidence for every finding</p>
+      </div>
+    </div>
+    <p class="by">A demo by <a href="https://hivesystemslabs.com" rel="noopener">Hive Systems Labs</a></p>
+  </div>
+</header>
+
+<div class="intro">
+  <p class="plain-lead">This is a sample review: the report we would hand over after reviewing a web app. Every finding has a severity, the evidence, a fix, an estimate, and a status that says how we know.</p>
+  <section class="honest" aria-labelledby="honest-h">
+    <h2 id="honest-h">Read this first: it is a demo</h2>
+    <ul id="honest">
+      <li><b>Invented app.</b> Hodwick is a small sample app we wrote for this demo. It has no users and no real data.</li>
+      <li><b>Planted flaws.</b> We put the flaws there on purpose, so the review has something to find.</li>
+      <li><b>Local stand-in server.</b> Probes ran against a local stand-in server, not against Supabase.</li>
+      <li><b>Scripted assistant.</b> The assistant's replies are scripted for the demo, not recorded from a live model.</li>
+      <li><b>Studio demo.</b> We are Hive Systems Labs and we built this to show how we report. It is an open source demo with synthetic data, not a client engagement, and it certifies nothing.</li>
+    </ul>
+  </section>
+  <p class="fixture-note" id="fixture-note" role="alert" hidden></p>
+  <p class="fixture-note" id="hash-note" role="status" hidden></p>
+</div>
+
+<div class="bar" id="bar">
+  <div class="bar-in">
+    <fieldset class="viewswitch" id="viewswitch">
+      <legend class="sr">Which report to show</legend>
+      <label class="vs"><input type="radio" name="view" value="found" checked><span>First review</span></label>
+      <label class="vs"><input type="radio" name="view" value="fixed"><span>Re-test after fixes</span></label>
+    </fieldset>
+    <nav class="secnav" id="secnav" aria-label="Sections of the report"></nav>
+  </div>
+</div>
+
+<main id="main" tabindex="-1">
+  <noscript><p class="nojs">This report is drawn by a script that runs in your browser. Turn on JavaScript to read it, or read the <a href="https://github.com/hive-systems-labs/fresh-eyes/blob/main/data/report-found.md">first review</a> and the <a href="https://github.com/hive-systems-labs/fresh-eyes/blob/main/data/report-fixed.md">re-test</a> as Markdown in the repository.</p></noscript>
+</main>
+<div class="sr" id="live" aria-live="polite"></div>
+
+<footer>
+  <p>Demo with synthetic data. The app, the companies, the invoices and the keys are invented, and the flaws are planted. Everything on this page runs in your browser and nothing is uploaded. Built by <a href="https://hivesystemslabs.com" rel="noopener">Hive Systems Labs</a>, MIT licence.</p>
+  <p class="srcl">Source: <a href="https://github.com/hive-systems-labs/fresh-eyes" rel="noopener">the repository</a>, with the sample app, the auditor and the answer key.</p>
+</footer>
+<script src="verify.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

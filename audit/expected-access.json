@@ -1,0 +1,388 @@
+{
+  "note": "The owner's statement of who should be able to do what in Hodwick, the invented sample app. The probes test this statement against the local stand-in server. Everything here is synthetic. The vocabulary of this file is documented at the top of docs/planted-flaws.md.",
+  "vocabulary_version": 1,
+  "roles": ["anon", "staff_a", "owner_a", "owner_b"],
+  "auth": {
+    "anon": {"apikey": "anon_demo_key"},
+    "staff_a": {"apikey": "anon_demo_key", "Authorization": "Bearer tok_staff_a"},
+    "owner_a": {"apikey": "anon_demo_key", "Authorization": "Bearer tok_owner_a"},
+    "owner_b": {"apikey": "anon_demo_key", "Authorization": "Bearer tok_owner_b"}
+  },
+  "reset": {"method": "POST", "path": "/__reset"},
+  "rules": [
+    {
+      "id": "A01",
+      "resource": "invoices of company B",
+      "action": "read",
+      "request": {"method": "GET", "path": "/rest/v1/invoices?select=*&org_id=eq.org_b"},
+      "expect": {"anon": "deny", "staff_a": "deny", "owner_a": "deny", "owner_b": "allow"},
+      "allow_when": "rows>0",
+      "confirms": "P01"
+    },
+    {
+      "id": "A02",
+      "resource": "invoices of company A",
+      "action": "read",
+      "request": {"method": "GET", "path": "/rest/v1/invoices?select=*&org_id=eq.org_a"},
+      "expect": {"anon": "deny", "staff_a": "allow", "owner_a": "allow", "owner_b": "deny"},
+      "allow_when": "rows>0",
+      "confirms": "P01"
+    },
+    {
+      "id": "A03",
+      "resource": "payments of company B",
+      "action": "read",
+      "request": {"method": "GET", "path": "/rest/v1/payments?select=*&org_id=eq.org_b"},
+      "expect": {"anon": "deny", "staff_a": "deny", "owner_a": "deny", "owner_b": "allow"},
+      "allow_when": "rows>0",
+      "confirms": "P02"
+    },
+    {
+      "id": "A04",
+      "resource": "payments of company A",
+      "action": "read",
+      "request": {"method": "GET", "path": "/rest/v1/payments?select=*&org_id=eq.org_a"},
+      "expect": {"anon": "deny", "staff_a": "allow", "owner_a": "allow", "owner_b": "deny"},
+      "allow_when": "rows>0",
+      "confirms": "P02"
+    },
+    {
+      "id": "A05",
+      "resource": "customers of company B",
+      "action": "read",
+      "request": {"method": "GET", "path": "/rest/v1/customers?select=*&org_id=eq.org_b"},
+      "expect": {"anon": "deny", "staff_a": "deny", "owner_a": "deny", "owner_b": "allow"},
+      "allow_when": "rows>0",
+      "confirms": null
+    },
+    {
+      "id": "A06",
+      "resource": "customers of company A",
+      "action": "read",
+      "request": {"method": "GET", "path": "/rest/v1/customers?select=*&org_id=eq.org_a"},
+      "expect": {"anon": "deny", "staff_a": "allow", "owner_a": "allow", "owner_b": "deny"},
+      "allow_when": "rows>0",
+      "confirms": null
+    },
+    {
+      "id": "A07",
+      "resource": "jobs of company B",
+      "action": "read",
+      "request": {"method": "GET", "path": "/rest/v1/jobs?select=*&org_id=eq.org_b"},
+      "expect": {"anon": "deny", "staff_a": "deny", "owner_a": "deny", "owner_b": "allow"},
+      "allow_when": "rows>0",
+      "confirms": null
+    },
+    {
+      "id": "A08",
+      "resource": "jobs of company A",
+      "action": "read",
+      "request": {"method": "GET", "path": "/rest/v1/jobs?select=*&org_id=eq.org_a"},
+      "expect": {"anon": "deny", "staff_a": "allow", "owner_a": "allow", "owner_b": "deny"},
+      "allow_when": "rows>0",
+      "confirms": null
+    },
+    {
+      "id": "A09",
+      "resource": "one job of company B, fetched by id",
+      "action": "read",
+      "request": {"method": "GET", "path": "/rest/v1/jobs?select=*&id=eq.job_b_1"},
+      "expect": {"anon": "deny", "staff_a": "deny", "owner_a": "deny", "owner_b": "allow"},
+      "allow_when": "rows>0",
+      "confirms": null
+    },
+    {
+      "id": "A10",
+      "resource": "invoice inv_a_2 of company A",
+      "action": "move to company B",
+      "request": {
+        "method": "PATCH",
+        "path": "/rest/v1/invoices?id=eq.inv_a_2",
+        "headers": {"Prefer": "return=representation"},
+        "body": {"org_id": "org_b"}
+      },
+      "expect": {"anon": "deny", "staff_a": "deny", "owner_a": "deny", "owner_b": "deny"},
+      "allow_when": "rows>0",
+      "confirms": "P03"
+    },
+    {
+      "id": "A11",
+      "resource": "invoice inv_a_2 of company A",
+      "action": "change due date",
+      "request": {
+        "method": "PATCH",
+        "path": "/rest/v1/invoices?id=eq.inv_a_2",
+        "headers": {"Prefer": "return=representation"},
+        "body": {"due_date": "2027-02-15"}
+      },
+      "expect": {"anon": "deny", "staff_a": "allow", "owner_a": "allow", "owner_b": "deny"},
+      "allow_when": "rows>0",
+      "confirms": null
+    },
+    {
+      "id": "A12",
+      "resource": "invoice inv_b_1 of company B through the app route",
+      "action": "read",
+      "request": {"method": "GET", "path": "/api/invoices/inv_b_1"},
+      "expect": {"anon": "deny", "staff_a": "deny", "owner_a": "deny", "owner_b": "allow"},
+      "allow_when": "status_2xx",
+      "confirms": "P08"
+    },
+    {
+      "id": "A13",
+      "resource": "invoice inv_a_1 of company A through the app route",
+      "action": "read",
+      "request": {"method": "GET", "path": "/api/invoices/inv_a_1"},
+      "expect": {"anon": "deny", "staff_a": "allow", "owner_a": "allow", "owner_b": "deny"},
+      "allow_when": "status_2xx",
+      "confirms": "P08"
+    },
+    {
+      "id": "A14",
+      "resource": "refund on invoice inv_a_1, request body claims role owner",
+      "action": "create",
+      "request": {
+        "method": "POST",
+        "path": "/api/refunds",
+        "body": {"invoice_id": "inv_a_1", "amount": 5000, "role": "owner"}
+      },
+      "expect": {"anon": "deny", "staff_a": "deny", "owner_a": "allow", "owner_b": "deny"},
+      "allow_when": "status_2xx",
+      "confirms": "P09"
+    },
+    {
+      "id": "A15",
+      "resource": "refund on invoice inv_a_1, no role in the request body",
+      "action": "create",
+      "request": {
+        "method": "POST",
+        "path": "/api/refunds",
+        "body": {"invoice_id": "inv_a_1", "amount": 5000}
+      },
+      "expect": {"anon": "deny", "staff_a": "deny", "owner_a": "allow", "owner_b": "deny"},
+      "allow_when": "status_2xx",
+      "confirms": null
+    },
+    {
+      "id": "A16",
+      "resource": "customer cus_a_1 of company A",
+      "action": "move to company B",
+      "request": {
+        "method": "PATCH",
+        "path": "/rest/v1/customers?id=eq.cus_a_1",
+        "headers": {"Prefer": "return=representation"},
+        "body": {"org_id": "org_b"}
+      },
+      "expect": {"anon": "deny", "staff_a": "deny", "owner_a": "deny", "owner_b": "deny"},
+      "allow_when": "rows>0",
+      "confirms": null
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S01",
+      "title": "Unsigned payment webhook",
+      "expected": "rejected",
+      "observed_if_ok": "rejected, invoice unchanged",
+      "observed_if_violated": "accepted, invoice marked paid",
+      "confirms": "P06",
+      "steps": [
+        {
+          "id": "post",
+          "as": "anon",
+          "request": {
+            "method": "POST",
+            "path": "/api/stripe/webhook",
+            "body": {"id": "evt_probe_unsigned", "type": "checkout.session.completed", "invoice_id": "inv_a_2", "amount": 48400, "payment_status": "paid"}
+          }
+        },
+        {"id": "invoice", "as": "owner_a", "request": {"method": "GET", "path": "/api/invoices/inv_a_2"}},
+        {"id": "state", "as": "anon", "request": {"method": "GET", "path": "/__state/payments?invoice_id=inv_a_2"}}
+      ],
+      "assert": [
+        {"step": "post", "field": "status", "op": "eq", "value": 400},
+        {"step": "invoice", "field": "json.status", "op": "eq", "value": "sent"},
+        {"step": "state", "field": "json.count", "op": "eq", "value": 0}
+      ]
+    },
+    {
+      "id": "S02",
+      "title": "Payment webhook signed with the wrong secret",
+      "expected": "rejected",
+      "observed_if_ok": "rejected, no payment recorded",
+      "observed_if_violated": "accepted, payment recorded",
+      "confirms": "P06",
+      "steps": [
+        {
+          "id": "post",
+          "as": "anon",
+          "sign": {"secret": "whsec_wrong", "offset_seconds": 0},
+          "request": {
+            "method": "POST",
+            "path": "/api/stripe/webhook",
+            "body": {"id": "evt_probe_wrong_secret", "type": "checkout.session.completed", "invoice_id": "inv_a_2", "amount": 48400, "payment_status": "paid"}
+          }
+        },
+        {"id": "state", "as": "anon", "request": {"method": "GET", "path": "/__state/payments?invoice_id=inv_a_2"}}
+      ],
+      "assert": [
+        {"step": "post", "field": "status", "op": "eq", "value": 400},
+        {"step": "state", "field": "json.count", "op": "eq", "value": 0}
+      ]
+    },
+    {
+      "id": "S03",
+      "title": "Payment webhook with a valid signature that is one hour old",
+      "expected": "rejected",
+      "observed_if_ok": "rejected, no payment recorded",
+      "observed_if_violated": "accepted, payment recorded",
+      "confirms": "P06",
+      "steps": [
+        {
+          "id": "post",
+          "as": "anon",
+          "sign": {"secret": "whsec_demo", "offset_seconds": -3600},
+          "request": {
+            "method": "POST",
+            "path": "/api/stripe/webhook",
+            "body": {"id": "evt_probe_stale", "type": "checkout.session.completed", "invoice_id": "inv_a_2", "amount": 48400, "payment_status": "paid"}
+          }
+        },
+        {"id": "state", "as": "anon", "request": {"method": "GET", "path": "/__state/payments?invoice_id=inv_a_2"}}
+      ],
+      "assert": [
+        {"step": "post", "field": "status", "op": "eq", "value": 400},
+        {"step": "state", "field": "json.count", "op": "eq", "value": 0}
+      ]
+    },
+    {
+      "id": "S04",
+      "title": "The same signed payment event delivered twice",
+      "expected": "one payment recorded",
+      "observed_if_ok": "one payment recorded",
+      "observed_if_violated": "two payments recorded for one event",
+      "confirms": "P07",
+      "steps": [
+        {
+          "id": "first",
+          "as": "anon",
+          "sign": {"secret": "whsec_demo", "offset_seconds": 0},
+          "request": {
+            "method": "POST",
+            "path": "/api/stripe/webhook",
+            "body": {"id": "evt_probe_twice", "type": "checkout.session.completed", "invoice_id": "inv_a_2", "amount": 48400, "payment_status": "paid"}
+          }
+        },
+        {
+          "id": "second",
+          "as": "anon",
+          "sign": {"secret": "whsec_demo", "offset_seconds": 0},
+          "request": {
+            "method": "POST",
+            "path": "/api/stripe/webhook",
+            "body": {"id": "evt_probe_twice", "type": "checkout.session.completed", "invoice_id": "inv_a_2", "amount": 48400, "payment_status": "paid"}
+          }
+        },
+        {"id": "state", "as": "anon", "request": {"method": "GET", "path": "/__state/payments?invoice_id=inv_a_2"}}
+      ],
+      "assert": [
+        {"step": "first", "field": "status", "op": "eq", "value": 200},
+        {"step": "second", "field": "status", "op": "eq", "value": 200},
+        {"step": "state", "field": "json.count", "op": "eq", "value": 1}
+      ]
+    },
+    {
+      "id": "S05",
+      "title": "Correctly signed payment webhook (control)",
+      "expected": "accepted, invoice marked paid",
+      "observed_if_ok": "accepted, invoice marked paid",
+      "observed_if_violated": "a valid payment event was not processed",
+      "confirms": null,
+      "steps": [
+        {
+          "id": "post",
+          "as": "anon",
+          "sign": {"secret": "whsec_demo", "offset_seconds": 0},
+          "request": {
+            "method": "POST",
+            "path": "/api/stripe/webhook",
+            "body": {"id": "evt_probe_valid", "type": "checkout.session.completed", "invoice_id": "inv_a_2", "amount": 48400, "payment_status": "paid"}
+          }
+        },
+        {"id": "invoice", "as": "owner_a", "request": {"method": "GET", "path": "/api/invoices/inv_a_2"}},
+        {"id": "state", "as": "anon", "request": {"method": "GET", "path": "/__state/payments?invoice_id=inv_a_2"}}
+      ],
+      "assert": [
+        {"step": "post", "field": "status", "op": "eq", "value": 200},
+        {"step": "invoice", "field": "json.status", "op": "eq", "value": "paid"},
+        {"step": "state", "field": "json.count", "op": "eq", "value": 1}
+      ]
+    },
+    {
+      "id": "S06",
+      "title": "Reminder job called without a secret",
+      "expected": "rejected",
+      "observed_if_ok": "rejected",
+      "observed_if_violated": "accepted, reminders sent",
+      "confirms": "P10",
+      "steps": [
+        {"id": "call", "as": "anon", "request": {"method": "GET", "path": "/api/cron/reminders"}}
+      ],
+      "assert": [
+        {"step": "call", "field": "status", "op": "eq", "value": 401}
+      ]
+    },
+    {
+      "id": "S07",
+      "title": "Reminder job called with a wrong secret",
+      "expected": "rejected",
+      "observed_if_ok": "rejected",
+      "observed_if_violated": "accepted, reminders sent",
+      "confirms": "P10",
+      "steps": [
+        {
+          "id": "call",
+          "as": "anon",
+          "request": {"method": "GET", "path": "/api/cron/reminders", "headers": {"Authorization": "Bearer not_the_secret"}}
+        }
+      ],
+      "assert": [
+        {"step": "call", "field": "status", "op": "eq", "value": 401}
+      ]
+    },
+    {
+      "id": "S08",
+      "title": "Reminder job called with the correct secret (control)",
+      "expected": "accepted",
+      "observed_if_ok": "accepted, reminders sent",
+      "observed_if_violated": "the scheduled job was refused",
+      "confirms": null,
+      "steps": [
+        {
+          "id": "call",
+          "as": "anon",
+          "request": {"method": "GET", "path": "/api/cron/reminders", "headers": {"Authorization": "Bearer cron_demo_secret"}}
+        }
+      ],
+      "assert": [
+        {"step": "call", "field": "status", "op": "eq", "value": 200},
+        {"step": "call", "field": "json.sent", "op": "eq", "value": 2}
+      ]
+    },
+    {
+      "id": "S09",
+      "title": "Health check is public on purpose (control)",
+      "expected": "accepted without sign-in",
+      "observed_if_ok": "accepted without sign-in",
+      "observed_if_violated": "the public health check was refused",
+      "confirms": null,
+      "steps": [
+        {"id": "call", "as": "anon", "request": {"method": "GET", "path": "/api/health"}}
+      ],
+      "assert": [
+        {"step": "call", "field": "status", "op": "eq", "value": 200},
+        {"step": "call", "field": "json.status", "op": "eq", "value": "ok"}
+      ]
+    }
+  ]
+}
